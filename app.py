@@ -10,6 +10,8 @@ _hiring_agent_path = os.path.join(_app_dir, "hiring-agent")
 sys.path.insert(0, _hiring_agent_path)
 
 from dotenv import load_dotenv
+
+load_dotenv(os.path.join(_app_dir, ".env"))
 load_dotenv(os.path.join(_hiring_agent_path, ".env"))
 
 from pdf import PDFHandler
@@ -54,9 +56,16 @@ def analyze():
         resume_data = pdf_handler.extract_json_from_pdf(tmp_path)
 
         if not resume_data:
-            return jsonify({"error": "Failed to parse resume. Make sure it is a readable PDF."}), 500
+            return (
+                jsonify(
+                    {"error": "Failed to parse resume. Make sure it is a readable PDF."}
+                ),
+                500,
+            )
 
-        model_params = MODEL_PARAMETERS.get(DEFAULT_MODEL, {"temperature": 0.1, "top_p": 0.9})
+        model_params = MODEL_PARAMETERS.get(
+            DEFAULT_MODEL, {"temperature": 0.1, "top_p": 0.9}
+        )
         evaluator = ResumeEvaluator(model_name=DEFAULT_MODEL, model_params=model_params)
         resume_text = convert_json_resume_to_text(resume_data)
         evaluation = evaluator.evaluate_resume(resume_text)
@@ -79,18 +88,20 @@ def analyze():
         total_score -= evaluation.deductions.total
         total_score = max(-20, min(120, total_score))
 
-        return jsonify({
-            "resume": resume_data.model_dump(),
-            "evaluation": {
-                "scores": scores_out,
-                "bonus_points": evaluation.bonus_points.model_dump(),
-                "deductions": evaluation.deductions.model_dump(),
-                "key_strengths": evaluation.key_strengths,
-                "areas_for_improvement": evaluation.areas_for_improvement,
-                "total_score": round(total_score, 1),
-                "max_score": 120,
-            },
-        })
+        return jsonify(
+            {
+                "resume": resume_data.model_dump(),
+                "evaluation": {
+                    "scores": scores_out,
+                    "bonus_points": evaluation.bonus_points.model_dump(),
+                    "deductions": evaluation.deductions.model_dump(),
+                    "key_strengths": evaluation.key_strengths,
+                    "areas_for_improvement": evaluation.areas_for_improvement,
+                    "total_score": round(total_score, 1),
+                    "max_score": 120,
+                },
+            }
+        )
     except Exception as e:
         logger.exception("Analysis failed")
         return jsonify({"error": str(e)}), 500

@@ -97,7 +97,7 @@ OPENAI_API_KEY=sk-proj-...
 **Google Gemini**
 ```env
 LLM_PROVIDER=gemini
-DEFAULT_MODEL=gemini-2.0-flash
+DEFAULT_MODEL=gemini-2.5-flash
 GEMINI_API_KEY=AIzaSy...
 ```
 
