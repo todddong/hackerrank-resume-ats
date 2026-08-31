@@ -51,10 +51,21 @@ class PDFHandler:
 
             with pymupdf.open(pdf_path) as doc:
                 pages = range(doc.page_count)
-                resume_text = to_markdown(
-                    doc,
-                    pages=pages,
-                )
+                resume_text = None
+                try:
+                    resume_text = to_markdown(
+                        doc,
+                        pages=pages,
+                    )
+                except Exception as e:
+                    logger.warning(
+                        f"to_markdown failed: {e}, falling back to plain text"
+                    )
+
+                if not resume_text or not resume_text.strip():
+                    text_blocks = [page.get_text() for page in doc]
+                    resume_text = "\n\n".join(text_blocks)
+
                 logger.debug(
                     f"Extracted text from PDF: {len(resume_text) if resume_text else 0} characters"
                 )
@@ -289,24 +300,28 @@ class PDFHandler:
         for section_name in sections:
             section_data = self._extract_section_data(text_content, section_name)
 
-            if section_data:
+            if section_data is not None:
                 complete_resume.update(section_data)
                 logger.debug(f"✅ Successfully extracted {section_name} section")
             else:
-                logger.error(
-                    f"⚠️ Failed to extract {section_name} section. Aborting extraction to prevent partial/invalid resume data."
+                logger.warning(
+                    f"⚠️ Section '{section_name}' extraction returned None, defaulting to empty."
                 )
-                return None
+                if section_name == "basics":
+                    complete_resume["basics"] = {"name": "Candidate"}
+                else:
+                    complete_resume[section_name] = []
 
         try:
-            if complete_resume.get("basics") and isinstance(
-                complete_resume["basics"], dict
-            ):
-                try:
-                    complete_resume["basics"] = Basics(**complete_resume["basics"])
-                except Exception as e:
-                    logger.error(f"❌ Error creating Basics object: {e}")
-                    complete_resume["basics"] = None
+            if complete_resume.get("basics"):
+                if isinstance(complete_resume["basics"], dict):
+                    try:
+                        complete_resume["basics"] = Basics(**complete_resume["basics"])
+                    except Exception as e:
+                        logger.error(f"❌ Error creating Basics object: {e}")
+                        complete_resume["basics"] = Basics(name="Candidate")
+            else:
+                complete_resume["basics"] = Basics(name="Candidate")
 
             json_resume = JSONResume(**complete_resume)
 

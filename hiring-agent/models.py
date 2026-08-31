@@ -1,4 +1,7 @@
 from typing import List, Optional, Dict, Tuple, Any, Protocol, runtime_checkable
+import warnings
+
+warnings.filterwarnings("ignore", category=FutureWarning)
 from pydantic import BaseModel, Field, field_validator
 from enum import Enum
 
@@ -21,7 +24,7 @@ class LLMProvider(Protocol):
         model: str,
         messages: List[Dict[str, str]],
         options: Dict[str, Any] = None,
-        **kwargs
+        **kwargs,
     ) -> Dict[str, Any]:
         """Send a chat request to the LLM provider."""
         ...
@@ -42,13 +45,13 @@ class Profile(BaseModel):
 
     network: Optional[str] = None
     username: Optional[str] = None
-    url: str
+    url: Optional[str] = None
 
 
 class Basics(BaseModel):
     """Basic information for JSON Resume format."""
 
-    name: str
+    name: Optional[str] = "Candidate"
     email: Optional[str] = None
     phone: Optional[str] = None
     url: Optional[str] = None
@@ -283,7 +286,7 @@ class OllamaProvider:
         model: str,
         messages: List[Dict[str, str]],
         options: Dict[str, Any] = None,
-        **kwargs
+        **kwargs,
     ) -> Dict[str, Any]:
         """Send a chat request to Ollama."""
 
@@ -326,7 +329,7 @@ class GeminiProvider:
         model: str,
         messages: List[Dict[str, str]],
         options: Dict[str, Any] = None,
-        **kwargs
+        **kwargs,
     ) -> Dict[str, Any]:
         """Send a chat request to Google Gemini API."""
         import re
@@ -335,8 +338,8 @@ class GeminiProvider:
         from google.api_core.exceptions import ResourceExhausted
 
         MAX_RETRIES = 5
-        BASE_DELAY = 10.0  # seconds — base for exponential backoff
-        MAX_DELAY = 120.0  # cap so we never wait more than 2 minutes
+        BASE_DELAY = 5.0  # seconds — base for exponential backoff
+        MAX_DELAY = 60.0  # cap so we never wait too long
 
         # Map options to Gemini parameters
         generation_config = {}
@@ -346,43 +349,74 @@ class GeminiProvider:
             if "top_p" in options:
                 generation_config["top_p"] = options["top_p"]
 
-        # Create a Gemini model
-        gemini_model = self.client.GenerativeModel(
-            model_name=model, generation_config=generation_config
-        )
+        if "format" in kwargs:
+            generation_config["response_mime_type"] = "application/json"
 
-        # Convert messages to Gemini format
+        # Separate system instruction from user/model messages
+        system_parts = []
         gemini_messages = []
         for msg in messages:
-            role = "user" if msg["role"] == "user" else "model"
-            gemini_messages.append({"role": role, "parts": [msg["content"]]})
+            role = msg.get("role", "user")
+            content = msg.get("content", "")
+            if role == "system":
+                system_parts.append(content)
+            elif role in ("assistant", "model"):
+                gemini_messages.append({"role": "model", "parts": [content]})
+            else:
+                gemini_messages.append({"role": "user", "parts": [content]})
+
+        system_instruction = "\n\n".join(system_parts) if system_parts else None
+
+        # Ensure first turn is from user if multiturn messages exist
+        if gemini_messages and gemini_messages[0]["role"] != "user":
+            gemini_messages.insert(
+                0, {"role": "user", "parts": ["Proceed with the evaluation task."]}
+            )
+
+        if not gemini_messages:
+            gemini_messages = [{"role": "user", "parts": [""]}]
+
+        model_kwargs = {
+            "model_name": model,
+            "generation_config": generation_config,
+        }
+        if system_instruction:
+            model_kwargs["system_instruction"] = system_instruction
+
+        gemini_model = self.client.GenerativeModel(**model_kwargs)
 
         for attempt in range(MAX_RETRIES):
             try:
                 # Send the chat request
                 response = gemini_model.generate_content(gemini_messages)
 
-                # Convert Gemini response to Ollama-like format for compatibility
-                return {"message": {"role": "assistant", "content": response.text}}
+                # Extract text safely
+                content = ""
+                if hasattr(response, "text"):
+                    try:
+                        content = response.text
+                    except Exception:
+                        content = ""
+                if not content and getattr(response, "candidates", None):
+                    first_candidate = response.candidates[0]
+                    if first_candidate.content and first_candidate.content.parts:
+                        content = "".join(
+                            getattr(p, "text", "")
+                            for p in first_candidate.content.parts
+                        )
+
+                # Convert Gemini response to standard format for compatibility
+                return {"message": {"role": "assistant", "content": content}}
 
             except ResourceExhausted as e:
                 if attempt == MAX_RETRIES - 1:
-                    # All retries exhausted — re-raise the original exception.
-                    # This surfaces unrecoverable quota errors (RPD, TPM, etc.)
-                    # instead of silently failing or returning bad data.
                     raise
 
-                # Parse the API-suggested retry delay from the error message
                 match = re.search(r"retry[_ ]in\s+([\d.]+)s", str(e), re.IGNORECASE)
                 api_hint = float(match.group(1)) if match else None
 
-                # Exponential backoff: BASE_DELAY * 2^attempt, capped at MAX_DELAY
-                exp_delay = min(BASE_DELAY * (2 ** attempt), MAX_DELAY)
-
-                # Prefer the API hint when it is shorter than our computed delay
+                exp_delay = min(BASE_DELAY * (2**attempt), MAX_DELAY)
                 delay = api_hint if (api_hint and api_hint < exp_delay) else exp_delay
-
-                # Add ±20% randomized jitter to avoid thundering herd
                 sleep_time = round(delay * random.uniform(0.8, 1.2), 2)
 
                 print(
@@ -406,7 +440,7 @@ class OpenAIProvider:
         model: str,
         messages: List[Dict[str, str]],
         options: Dict[str, Any] = None,
-        **kwargs
+        **kwargs,
     ) -> Dict[str, Any]:
         """Send a chat request to OpenAI."""
         params = {
@@ -426,7 +460,12 @@ class OpenAIProvider:
             }
 
         response = self.client.chat.completions.create(**params)
-        return {"message": {"role": "assistant", "content": response.choices[0].message.content}}
+        return {
+            "message": {
+                "role": "assistant",
+                "content": response.choices[0].message.content,
+            }
+        }
 
 
 class AnthropicProvider:
@@ -442,7 +481,7 @@ class AnthropicProvider:
         model: str,
         messages: List[Dict[str, str]],
         options: Dict[str, Any] = None,
-        **kwargs
+        **kwargs,
     ) -> Dict[str, Any]:
         """Send a chat request to Anthropic Claude."""
         import json

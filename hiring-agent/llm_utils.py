@@ -4,8 +4,20 @@ Utility functions for LLM providers.
 
 import logging
 from typing import Any, Dict, Optional
-from models import ModelProvider, OllamaProvider, GeminiProvider, OpenAIProvider, AnthropicProvider
-from prompt import MODEL_PROVIDER_MAPPING, GEMINI_API_KEY, OPENAI_API_KEY, ANTHROPIC_API_KEY
+from models import (
+    ModelProvider,
+    OllamaProvider,
+    GeminiProvider,
+    OpenAIProvider,
+    AnthropicProvider,
+)
+from prompt import (
+    MODEL_PROVIDER_MAPPING,
+    PROVIDER,
+    GEMINI_API_KEY,
+    OPENAI_API_KEY,
+    ANTHROPIC_API_KEY,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -47,7 +59,16 @@ def initialize_llm_provider(model_name: str) -> Any:
     Returns:
         An initialized LLM provider (either OllamaProvider or GeminiProvider)
     """
-    model_provider = MODEL_PROVIDER_MAPPING.get(model_name, ModelProvider.OLLAMA)
+    model_provider = MODEL_PROVIDER_MAPPING.get(model_name)
+    if not model_provider:
+        if "gemini" in model_name.lower() or PROVIDER == "gemini":
+            model_provider = ModelProvider.GEMINI
+        elif "claude" in model_name.lower() or PROVIDER == "anthropic":
+            model_provider = ModelProvider.ANTHROPIC
+        elif "gpt" in model_name.lower() or PROVIDER == "openai":
+            model_provider = ModelProvider.OPENAI
+        else:
+            model_provider = ModelProvider.OLLAMA
 
     if model_provider == ModelProvider.ANTHROPIC:
         if not ANTHROPIC_API_KEY:
