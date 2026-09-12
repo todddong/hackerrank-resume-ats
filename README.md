@@ -73,6 +73,15 @@ The grading logic comes directly from [interviewstreet/hiring-agent](https://git
 ```bash
 git clone https://github.com/todddong/hackerrank-resume-ats
 cd hackerrank-resume-ats
+```
+
+**uv**
+```bash
+uv sync
+```
+
+**pip**
+```bash
 pip install flask python-dotenv PyMuPDF pymupdf4llm pydantic jinja2 requests anthropic openai google-generativeai ollama
 ```
 
@@ -110,6 +119,12 @@ Requires [Ollama](https://ollama.com) installed and `ollama pull gemma3:4b`.
 
 ### 3. Run
 
+**uv**
+```bash
+uv run app.py
+```
+
+**pip**
 ```bash
 python app.py
 ```
