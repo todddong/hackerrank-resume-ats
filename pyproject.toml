@@ -1,10 +1,10 @@
 [project]
 name = "hackerrank-resume-ats"
 version = "0.1.0"
-description = "Add your description here"
+description = "AI-powered resume grader using HackerRank's hiring rubric — scores Open Source, Projects, Production Experience & Technical Skills with color-coded feedback"
 readme = "README.md"
 authors = [
-    { name = "Alex", email = "araustincs@gmail.com" }
+    { name = "Todd Dong", email = "todddong@andrew.cmu.edu" }
 ]
 requires-python = ">=3.14"
 dependencies = [
